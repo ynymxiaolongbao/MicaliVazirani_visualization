@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Micali–Vazirani アルゴリズム可視化</title>
+<style>
+:root{
+  --paper:#f5f4ef; --panel:#ffffff; --ink:#1b2130; --muted:#6a7080; --faint:#9aa0ab; --line:#e3e1d9; --line2:#eeede7;
+  --match:#1e2a48; --edge:#c3c6cd; --prop:#5d6577; --bridge:#7c4dde; --left:#2563eb; --leftbg:#dbe7ff;
+  --right:#e46c0b; --rightbg:#ffe6d1; --path:#d61f69; --hl:#f5b700; --erased:#cfd2d8; --free:#0f9d76;
+  --sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;display:grid;grid-template-rows:auto 1fr auto;height:100vh;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;transition:background .15s,border-color .15s}
+button:hover{border-color:#c9c6bb;background:#fbfaf6}
+button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.primary:hover{background:#2c3446}
+select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 8px;max-width:340px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--paper)}
+.brand h1{margin:0;font-size:17px;letter-spacing:.01em;font-weight:700;white-space:nowrap}
+.brand h1 small{font-weight:400;color:var(--muted);font-size:12.5px;margin-left:10px}
+.inputs{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.inputs label{white-space:nowrap;font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+main.layout{display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
+.stage{display:grid;grid-template-rows:1fr auto;min-height:0;padding:12px 6px 8px 14px;gap:8px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
+.panel{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:grid;grid-template-rows:auto 1fr;min-height:0;overflow:hidden}
+.panel figcaption{display:flex;align-items:baseline;gap:10px;padding:9px 14px 6px;border-bottom:1px solid var(--line2)}
+.panel figcaption b{font-size:13.5px}
+.panel figcaption span{font-size:11.5px;color:var(--muted)}
+.panel svg{width:100%;height:100%;display:block;min-height:0;user-select:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11.5px;color:var(--muted);padding:2px 4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{overflow:visible}
+aside.side{overflow-y:auto;padding:12px 14px 12px 8px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+.stepcard{border-color:#d9d6cb}
+.stephead{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.chip{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eceae3;color:var(--ink)}
+.chip.phase,.chip.phase-end{background:#1e2a48;color:#fff}
+.chip.level{background:#e4ecf7;color:#23446f}
+.chip.bucket,.chip.bridge{background:#ede5fb;color:#55309f}
+.chip.ddfs{background:#e6eefe;color:#1d4fc4}
+.chip.found,.chip.path,.chip.augment{background:#fde3ee;color:#a3124d}
+.chip.findpath{background:#fdf0f5;color:#a3124d}
+.chip.erase{background:#ececec;color:#555}
+.chip.petal{background:#dcf3ee;color:#16685a}
+.chip.done{background:#0f9d76;color:#fff}
+.chip.bridge-skip{background:#f1f0eb;color:#777}
+.stepno{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.steptext{font-size:14.5px;line-height:1.75;min-height:5.2em}
+.steptext b{font-family:var(--mono)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#faf9f5;border:1px solid var(--line2);border-radius:9px;padding:7px 9px}
+.stat .k{font-size:10.5px;color:var(--muted)}
+.stat .v{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:2px}
+.ddfsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px;align-items:center}
+.ddfsgrid .k{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.vt{display:inline-block;min-width:22px;text-align:center;font-family:var(--mono);font-size:12px;padding:1px 6px;border-radius:6px;background:#f0efe9;margin:1px 2px}
+.vt.L{background:var(--leftbg);color:var(--left)} .vt.R{background:var(--rightbg);color:#b45309}
+.statebadge{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:6px;background:#eef2ff;color:#3546a8}
+.brows{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto}
+.brow{display:flex;gap:8px;align-items:flex-start}
+.brow .t{font-family:var(--mono);font-size:11.5px;color:var(--muted);min-width:42px;padding-top:3px}
+.bchips{display:flex;flex-wrap:wrap;gap:4px}
+.bchip{font-family:var(--mono);font-size:11.5px;padding:2px 7px;border-radius:6px;border:1px dashed var(--bridge);color:var(--bridge);background:#fff}
+.bchip.done{border-style:solid;border-color:#d8d3e8;color:#a49cbc;background:#f8f7fb;text-decoration:line-through;text-decoration-color:#c9c2dd}
+.bchip.cur{background:var(--bridge);color:#fff;border-style:solid}
+.empty{color:var(--faint);font-size:12.5px}
+.petrow{display:flex;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.sw{width:12px;height:12px;border-radius:4px;flex:none}
+.log{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.log div{padding:4px 8px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.log div:hover{background:#f4f3ee}
+.log div.on{background:#1e2a48;color:#fff}
+.log div .n{font-family:var(--mono);font-size:10.5px;color:var(--faint);min-width:28px}
+.log div.on .n{color:#aeb6cc}
+.log div.ph{font-weight:700;margin-top:6px}
+footer.transport{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.tbtn{width:38px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.tbtn svg{width:16px;height:16px;fill:currentColor}
+.tbtn.play{width:46px;background:var(--ink);color:#fff;border-color:var(--ink)}
+.tbtn.play:hover{background:#2c3446}
+.scrub{flex:1;position:relative;padding:8px 0 10px}
+.scrub input{width:100%;margin:0;accent-color:var(--ink)}
+.marks{position:absolute;left:0;right:0;bottom:0;height:6px;pointer-events:none}
+.marks i{position:absolute;top:0;width:2px;height:6px;border-radius:1px;transform:translateX(-1px)}
+.marks i.p{background:#1e2a48} .marks i.a{background:var(--path)} .marks i.f{background:#2a9d8f}
+.tlabel{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.kbd{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;max-width:760px;width:92vw;box-shadow:0 20px 60px rgba(20,25,40,.25);color:var(--ink)}
+dialog::backdrop{background:rgba(25,30,45,.35)}
+.dlg{padding:20px 22px}
+.dlg h2{margin:0 0 10px;font-size:17px}
+.dlg p,.dlg li{line-height:1.75;font-size:13.5px}
+.dlg textarea{width:100%;height:240px;font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.dlg .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.dlg .row input[type=number]{width:70px;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.err{color:#b91c1c;font-size:13px;min-height:1.4em;margin-top:6px}
+.help{max-height:78vh;overflow:auto}
+.help h3{font-size:14px;margin:18px 0 4px}
+.help dl{margin:0}
+.help dt{font-weight:700;margin-top:10px;font-size:13.5px}
+.help dd{margin:2px 0 0 0;line-height:1.75;font-size:13.5px;color:#30384a}
+.help code{font-family:var(--mono);background:#f2f1ec;padding:1px 5px;border-radius:4px}
+.tip{position:fixed;pointer-events:none;background:#1b2130;color:#fff;font-size:12px;line-height:1.6;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:none;z-index:9;max-width:280px}
+.tip .mono{color:#cfd6e6}
+/* svg */
+.e{fill:none;stroke-linecap:round}
+.e.plain{stroke:var(--edge);stroke-width:1.4}
+.e.prop{stroke:var(--prop);stroke-width:1.5}
+.e.bridge{stroke:var(--bridge);stroke-width:1.6;stroke-dasharray:5 4}
+.e.bridge.done{stroke:#cdc4e4}
+.e.bridge.cur{stroke-width:3.4;stroke-dasharray:none}
+.e.match{stroke:var(--match);stroke-width:4.2}
+.e.dL{stroke:var(--left);stroke-width:3.6;opacity:.9}
+.e.dR{stroke:var(--right);stroke-width:3.6;opacity:.9}
+.e.jump{stroke-width:1.6;stroke-dasharray:2 3;opacity:.9}
+.e.path{stroke:var(--path);stroke-width:8;opacity:.5}
+.e.hl{stroke:var(--hl);stroke-width:8;opacity:.45}
+.e.gone{opacity:.25}
+.tlab{font-family:var(--mono);font-size:10px;fill:var(--bridge);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.tlab.done{fill:#b8aed6}
+.v circle.body{fill:#fff;stroke:var(--ink);stroke-width:1.6}
+.v.free circle.body{stroke:var(--free);stroke-width:2.6}
+.v.L circle.body{fill:var(--leftbg);stroke:var(--left);stroke-width:2.6}
+.v.R circle.body{fill:var(--rightbg);stroke:var(--right);stroke-width:2.6}
+.v.gone{opacity:.32}
+.v.gone circle.body{fill:#eef0f2;stroke:var(--erased)}
+.v text.id{font-family:var(--mono);font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
+.v text.lv{font-family:var(--mono);font-size:9.5px;text-anchor:middle;fill:var(--muted);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.v text.lv tspan.min{fill:var(--ink);font-weight:700}
+.v circle.halo{fill:none;stroke:var(--hl);stroke-width:7;opacity:.55}
+.v.new circle.body{animation:pulse 1.1s ease-out 1}
+@keyframes pulse{0%{stroke-width:9;stroke-opacity:.3}100%{stroke-width:2.6;stroke-opacity:1}}
+.badge rect{rx:4;ry:4}
+.badge text{font-family:var(--mono);font-size:9.5px;font-weight:700;fill:#fff;dominant-baseline:central;text-anchor:middle}
+.rowlab{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rowline{stroke:var(--line2);stroke-width:1}
+.rowband{fill:#fff7d6}
+.hull{stroke-linejoin:round;stroke-linecap:round}
+.hlab{font-family:var(--mono);font-size:10.5px;font-weight:700}
+#gsvg .v{cursor:grab}
+@media (max-width:1100px){
+  body{height:auto;overflow:auto;display:block}
+  main.layout{grid-template-columns:1fr}
+  .panels{grid-template-columns:1fr}
+  .panel{height:440px}
+  aside.side{overflow:visible;padding:0 14px 90px}
+  footer.transport{position:sticky;bottom:0;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Micali–Vazirani アルゴリズム<small>一般グラフの最大マッチングを、1 ステップずつ</small></h1></div>
+  <div class="inputs">
+    <label>例題 <select id="preset"></select></label>
+    <button id="editBtn">グラフを入力</button>
+    <button id="randBtn">ランダム生成</button>
+    <button id="helpBtn">用語と見方</button>
+  </div>
+</header>
+<main class="layout">
+  <section class="stage">
+    <div class="panels">
+      <figure class="panel"><figcaption><b>グラフ</b><span>マッチング・petal・増加路（頂点はドラッグで動かせます）</span></figcaption><svg id="gsvg"></svg></figure>
+      <figure class="panel"><figcaption><b>レベル構造</b><span>交互 BFS の層（下ほど低いレベル）と predecessor の DAG</span></figcaption><svg id="lsvg"></svg></figure>
+    </div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <aside class="side">
+    <div class="card stepcard">
+      <div class="stephead"><span class="chip" id="chip"></span><span class="chip" id="phasechip" style="background:#f1f0eb"></span><span class="stepno" id="stepno"></span></div>
+      <div class="steptext" id="steptext"></div>
+    </div>
+    <div class="card"><div class="stats" id="stats"></div></div>
+    <div class="card" id="ddfscard"><h3>DDFS（二重深さ優先探索）</h3><div id="ddfs"></div></div>
+    <div class="card"><h3>BRIDGE（tenacity 順に処理）</h3><div id="bridges" class="brows"></div></div>
+    <div class="card"><h3>PETAL（このフェーズで作られた花）</h3><div id="petals"></div></div>
+    <div class="card"><h3>イベント一覧（クリックで移動）</h3><div id="log" class="log"></div></div>
+  </aside>
+</main>
+<footer class="transport">
+  <button class="tbtn" id="bPhPrev" title="前のフェーズ / 前の大きな区切り (PageUp)"><svg viewBox="0 0 16 16"><path d="M2 2h2v12H2zM14 2v12L5 8z"/></svg></button>
+  <button class="tbtn" id="bPrev" title="1 ステップ戻る (←)"><svg viewBox="0 0 16 16"><path d="M12 2v12L3 8z"/></svg></button>
+  <button class="tbtn play" id="bPlay" title="再生 / 停止 (Space)"><svg viewBox="0 0 16 16" id="playIcon"><path d="M4 2v12l10-6z"/></svg></button>
+  <button class="tbtn" id="bNext" title="1 ステップ進む (→)"><svg viewBox="0 0 16 16"><path d="M4 2v12l9-6z"/></svg></button>
+  <button class="tbtn" id="bPhNext" title="次の大きな区切り (PageDown)"><svg viewBox="0 0 16 16"><path d="M12 2h2v12h-2zM2 2v12l9-6z"/></svg></button>
+  <div class="scrub"><input type="range" id="slider" min="0" max="0" value="0"><div class="marks" id="marks"></div></div>
+  <label class="tlabel">速さ <select id="speed"><option value="1800">ゆっくり</option><option value="1000" selected>ふつう</option><option value="450">速い</option><option value="120">とても速い</option></select></label>
+  <label class="tlabel"><input type="checkbox" id="detail" checked> DDFS・経路復元の細部</label>
+</footer>
+
+<dialog id="editDlg"><div class="dlg">
+  <h2>グラフを入力</h2>
+  <p style="margin:0 0 8px">実装と同じ形式です：1 行目に <code class="mono">n m</code>、続いて <code class="mono">m</code> 行の辺 <code class="mono">u v</code>（頂点は 0〜n−1）。テスト用ファイルと同様に、辺の後ろに初期マッチングの辺数 <code class="mono">k</code> と <code class="mono">k</code> 本の辺を続けると、その状態から開始します。可視化のため n ≤ 60、m ≤ 400 に制限しています。</p>
+  <textarea id="inputText" spellcheck="false"></textarea>
+  <div class="row">
+    <span style="font-size:12.5px;color:var(--muted)">ランダム：</span>
+    <label style="font-size:12.5px">頂点数 <input type="number" id="rn" value="12" min="2" max="40"></label>
+    <label style="font-size:12.5px">辺の確率 <input type="number" id="rp" value="0.25" min="0.02" max="1" step="0.05"></label>
+    <label style="font-size:12.5px"><input type="checkbox" id="rm" checked> ランダムな初期マッチング</label>
+    <button id="genBtn">生成して入力欄へ</button>
+  </div>
+  <div class="err" id="inputErr"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="cancelBtn">閉じる</button><button class="primary" id="runBtn">このグラフで実行</button>
+  </div>
+</div></dialog>
+
+<dialog id="helpDlg"><div class="dlg help">
+  <h2>用語と見方</h2>
+  <p>Micali–Vazirani（MV）法は、一般グラフの最大マッチングを <span class="mono">O(m√n)</span> 時間で求めます。計算は<b>フェーズ</b>の繰り返しで、各フェーズでは<b>最短の増加路</b>だけを探し、その長さの<b>頂点素な増加路を極大までまとめて</b>使って増加させます。フェーズ数は <span class="mono">O(√n)</span>、1 フェーズは <span class="mono">O(m)</span> です。二部グラフの Hopcroft–Karp 法を一般グラフに拡張したものですが、奇閉路（花）の扱いが難しく、ここがこの可視化の中心です。</p>
+  <h3>左の「グラフ」パネル</h3>
+  <p>元のグラフです。太い紺の線がマッチ辺、緑の縁の頂点が未マッチ頂点。色付きの塊が petal（花）で、塊の中の <b>bud</b> バッジが底の頂点です。増加路はピンクの太線で示します。</p>
+  <h3>右の「レベル構造」パネル</h3>
+  <p>各頂点を <b>minlevel</b>（その頂点への最短交互路の長さ）の高さに並べたものです。下端がレベル 0（未マッチ頂点）。矢印は各頂点からその predecessor（1 つ下のレベルにあり、最短交互路で直前に来る頂点）へ向かいます。最短交互路はすべてこの DAG 上の経路で、DDFS もこの矢印に沿って下ります。頂点の下の <span class="mono">e·o·</span> は evenlevel と oddlevel（太字が minlevel）。黄色の帯は現在処理中のレベル i です。</p>
+  <dl>
+    <dt>evenlevel / oddlevel</dt><dd>未マッチ頂点からその頂点までの、偶数長／奇数長の最短交互路の長さ。小さい方が minlevel、大きい方が maxlevel。evenlevel が小さい頂点を outer、oddlevel が小さい頂点を inner と呼びます。</dd>
+    <dt>交互 BFS（レベル付け）</dt><dd>レベル i の頂点から、i が偶数ならマッチしていない辺、奇数ならマッチ辺をたどって、まだレベルのない頂点に minlevel = i+1 を付けます。このときの辺が prop 辺（矢印）で、その始点が predecessor です。</dd>
+    <dt>bridge と tenacity</dt><dd>prop 辺にならない辺が bridge です。tenacity は、非マッチ辺なら evenlevel(u)+evenlevel(v)+1、マッチ辺なら oddlevel(u)+oddlevel(v)+1。bridge を頂点とする最短の「両側から下る」交互路の長さで、レベル i の処理の後に tenacity 2i+1 の bridge をまとめて処理します。だから増加路は短い順に見つかります。</dd>
+    <dt>DDFS（二重深さ優先探索）</dt><dd>bridge の両端から、左（青）と右（橙）の 2 本の DFS で predecessor をたどって下ります。常に<b>レベルが高い方</b>を 1 歩進めるので、2 本はほぼ同じ高さを保ちます。両方が別々の未マッチ頂点に着けば増加路、同じ頂点（DCV）でぶつかったら、一方が DCV を避けて下に回り込めるかを調べます（state 1: 右が回り込む、state 2: 左が回り込む）。どちらも回り込めなければ DCV は<b>ボトルネック</b>で、そこまでに訪れた頂点が petal になります。</dd>
+    <dt>petal（花）・bud・peak</dt><dd>DDFS がボトルネックに行き着いたとき、訪れた頂点の集合が petal、ボトルネックが bud、処理した bridge が peak です。petal の各頂点 v にはもう一方のレベル maxlevel(v) = tenacity − minlevel(v) が決まり（ここで新しい bridge が見つかることがあります）、以後の DDFS では petal は bud に縮約された 1 点として扱われます（base* = bud を入れ子の外側までたどったもの）。</dd>
+    <dt>経路の復元（FINDPATH）</dt><dd>DDFS は縮約されたグラフ上で動くので、増加路が見つかったら、通過した petal を展開して元のグラフの経路を作ります。outer 頂点からは petal 内を下へまっすぐ、inner 頂点からは一度 peak まで登って反対側から bud へ下ります。</dd>
+    <dt>topological erase</dt><dd>増加に使った頂点を削除し、predecessor をすべて失った頂点も連鎖的に削除します。同じフェーズで次に見つかる増加路が、すでに使った頂点と交わらないようにするためです。</dd>
+  </dl>
+  <h3>この可視化について</h3>
+  <p>フォルダ内の <code>20260404.cpp</code> の処理を、分岐ごとに同じ順序でそのまま JavaScript に移植し、各分岐でその時点の状態を記録しています。移植の正しさは、ランダムに生成した 3,200 個のグラフで C++ 実行ファイルの出力（選ばれた辺まで）と完全に一致することで確認しました。</p>
+  <p class="kbd">キー操作：← → ステップ ／ Space 再生・停止 ／ PageUp・PageDown 大きな区切り ／ Home・End 最初・最後</p>
+  <div class="row" style="justify-content:flex-end"><button class="primary" id="helpClose">閉じる</button></div>
+</div></dialog>
+<div class="tip" id="tip"></div>
+
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>
