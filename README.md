@@ -4,6 +4,10 @@
 
 **▶ アプリを開く：https://ynymxiaolongbao.github.io/MicaliVazirani_visualization/**
 
+同じリポジトリに、Pap の non-returning A-path packing アルゴリズム（S-path パッキング）の可視化もあります。
+
+**▶ アプリを開く：https://ynymxiaolongbao.github.io/MicaliVazirani_visualization/pap-a-path-packing/**（説明は [pap-a-path-packing/README.md](pap-a-path-packing/README.md)）
+
 インストールは不要です。`index.html` 1 ファイルで動くので、ダウンロードしてブラウザで開くだけでも使えます（外部ライブラリやネットワーク接続は使いません）。
 
 *An interactive, step-by-step visualizer of the Micali–Vazirani maximum matching algorithm for general graphs (UI in Japanese). Open `index.html` in any modern browser.*

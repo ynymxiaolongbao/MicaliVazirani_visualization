@@ -1,5 +1,7 @@
 # Pap の non-returning A-path packing アルゴリズムの可視化
 
+**▶ アプリを開く：https://ynymxiaolongbao.github.io/MicaliVazirani_visualization/pap-a-path-packing/**
+
 G. Pap, *Packing non-returning A-paths algorithmically*, Discrete Mathematics 308 (2008) 1472–1488 のアルゴリズムが、実際の S-path パッキングの入力でどう動くかを 1 ステップずつ追えるブラウザアプリです。`index.html` 1 ファイルで動き、外部ライブラリやネットワーク接続は使いません。
 
 ## 何が見られるか
