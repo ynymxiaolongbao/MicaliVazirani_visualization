@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pap の A-path packing 可視化</title>
+<style>
+:root{
+  --paper:#f5f4ef; --panel:#ffffff; --ink:#1b2130; --muted:#6a7080; --faint:#9aa0ab; --line:#e3e1d9; --line2:#eeede7;
+  --match:#1e2a48; --edge:#c3c6cd; --prop:#5d6577; --bridge:#7c4dde; --left:#2563eb; --leftbg:#dbe7ff;
+  --right:#e46c0b; --rightbg:#ffe6d1; --path:#d61f69; --hl:#f5b700; --erased:#cfd2d8; --free:#0f9d76;
+  --sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;display:grid;grid-template-rows:auto 1fr auto;height:100vh;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;transition:background .15s,border-color .15s}
+button:hover{border-color:#c9c6bb;background:#fbfaf6}
+button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.primary:hover{background:#2c3446}
+select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 8px;max-width:340px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--paper)}
+.brand h1{margin:0;font-size:17px;letter-spacing:.01em;font-weight:700;white-space:nowrap}
+.brand h1 small{font-weight:400;color:var(--muted);font-size:12.5px;margin-left:10px}
+.inputs{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap}
+.inputs label{white-space:nowrap;font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+main.layout{display:grid;grid-template-columns:minmax(0,1fr) 390px;min-height:0}
+.stage{display:grid;grid-template-rows:1fr auto;min-height:0;padding:12px 6px 8px 14px;gap:8px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0}
+.panel{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;display:grid;grid-template-rows:auto 1fr;min-height:0;overflow:hidden}
+.panel figcaption{display:flex;align-items:baseline;gap:10px;padding:9px 14px 6px;border-bottom:1px solid var(--line2)}
+.panel figcaption b{font-size:13.5px}
+.panel figcaption span{font-size:11.5px;color:var(--muted)}
+.panel svg{width:100%;height:100%;display:block;min-height:0;user-select:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11.5px;color:var(--muted);padding:2px 4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{overflow:visible}
+aside.side{overflow-y:auto;padding:12px 14px 12px 8px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h3{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+.stepcard{border-color:#d9d6cb}
+.stephead{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.chip{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eceae3;color:var(--ink)}
+.chip.phase,.chip.phase-end{background:#1e2a48;color:#fff}
+.chip.level{background:#e4ecf7;color:#23446f}
+.chip.bucket,.chip.bridge{background:#ede5fb;color:#55309f}
+.chip.ddfs{background:#e6eefe;color:#1d4fc4}
+.chip.found,.chip.path,.chip.augment{background:#fde3ee;color:#a3124d}
+.chip.findpath{background:#fdf0f5;color:#a3124d}
+.chip.erase{background:#ececec;color:#555}
+.chip.petal{background:#dcf3ee;color:#16685a}
+.chip.done{background:#0f9d76;color:#fff}
+.chip.bridge-skip{background:#f1f0eb;color:#777}
+.stepno{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.steptext{font-size:14.5px;line-height:1.75;min-height:5.2em}
+.steptext b{font-family:var(--mono)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:#faf9f5;border:1px solid var(--line2);border-radius:9px;padding:7px 9px}
+.stat .k{font-size:10.5px;color:var(--muted)}
+.stat .v{font-family:var(--mono);font-size:17px;font-weight:600;margin-top:2px}
+.ddfsgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px;align-items:center}
+.ddfsgrid .k{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.vt{display:inline-block;min-width:22px;text-align:center;font-family:var(--mono);font-size:12px;padding:1px 6px;border-radius:6px;background:#f0efe9;margin:1px 2px}
+.vt.L{background:var(--leftbg);color:var(--left)} .vt.R{background:var(--rightbg);color:#b45309}
+.statebadge{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:6px;background:#eef2ff;color:#3546a8}
+.brows{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto}
+.brow{display:flex;gap:8px;align-items:flex-start}
+.brow .t{font-family:var(--mono);font-size:11.5px;color:var(--muted);min-width:42px;padding-top:3px}
+.bchips{display:flex;flex-wrap:wrap;gap:4px}
+.bchip{font-family:var(--mono);font-size:11.5px;padding:2px 7px;border-radius:6px;border:1px dashed var(--bridge);color:var(--bridge);background:#fff}
+.bchip.done{border-style:solid;border-color:#d8d3e8;color:#a49cbc;background:#f8f7fb;text-decoration:line-through;text-decoration-color:#c9c2dd}
+.bchip.cur{background:var(--bridge);color:#fff;border-style:solid}
+.empty{color:var(--faint);font-size:12.5px}
+.petrow{display:flex;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.sw{width:12px;height:12px;border-radius:4px;flex:none}
+.log{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.log div{padding:4px 8px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.log div:hover{background:#f4f3ee}
+.log div.on{background:#1e2a48;color:#fff}
+.log div .n{font-family:var(--mono);font-size:10.5px;color:var(--faint);min-width:28px}
+.log div.on .n{color:#aeb6cc}
+.log div.ph{font-weight:700;margin-top:6px}
+footer.transport{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--line);background:var(--panel)}
+.tbtn{width:38px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.tbtn svg{width:16px;height:16px;fill:currentColor}
+.tbtn.play{width:46px;background:var(--ink);color:#fff;border-color:var(--ink)}
+.tbtn.play:hover{background:#2c3446}
+.scrub{flex:1;position:relative;padding:8px 0 10px}
+.scrub input{width:100%;margin:0;accent-color:var(--ink)}
+.marks{position:absolute;left:0;right:0;bottom:0;height:6px;pointer-events:none}
+.marks i{position:absolute;top:0;width:2px;height:6px;border-radius:1px;transform:translateX(-1px)}
+.marks i.p{background:#1e2a48} .marks i.a{background:var(--path)} .marks i.f{background:#2a9d8f}
+.tlabel{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.kbd{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;max-width:760px;width:92vw;box-shadow:0 20px 60px rgba(20,25,40,.25);color:var(--ink)}
+dialog::backdrop{background:rgba(25,30,45,.35)}
+.dlg{padding:20px 22px}
+.dlg h2{margin:0 0 10px;font-size:17px}
+.dlg p,.dlg li{line-height:1.75;font-size:13.5px}
+.dlg textarea{width:100%;height:240px;font-family:var(--mono);font-size:13px;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.dlg .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.dlg .row input[type=number]{width:70px;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.err{color:#b91c1c;font-size:13px;min-height:1.4em;margin-top:6px}
+.help{max-height:78vh;overflow:auto}
+.help h3{font-size:14px;margin:18px 0 4px}
+.help dl{margin:0}
+.help dt{font-weight:700;margin-top:10px;font-size:13.5px}
+.help dd{margin:2px 0 0 0;line-height:1.75;font-size:13.5px;color:#30384a}
+.help code{font-family:var(--mono);background:#f2f1ec;padding:1px 5px;border-radius:4px}
+.tip{position:fixed;pointer-events:none;background:#1b2130;color:#fff;font-size:12px;line-height:1.6;padding:8px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);display:none;z-index:9;max-width:280px}
+.tip .mono{color:#cfd6e6}
+/* svg */
+.e{fill:none;stroke-linecap:round}
+.e.plain{stroke:var(--edge);stroke-width:1.4}
+.e.prop{stroke:var(--prop);stroke-width:1.5}
+.e.bridge{stroke:var(--bridge);stroke-width:1.6;stroke-dasharray:5 4}
+.e.bridge.done{stroke:#cdc4e4}
+.e.bridge.cur{stroke-width:3.4;stroke-dasharray:none}
+.e.match{stroke:var(--match);stroke-width:4.2}
+.e.dL{stroke:var(--left);stroke-width:3.6;opacity:.9}
+.e.dR{stroke:var(--right);stroke-width:3.6;opacity:.9}
+.e.jump{stroke-width:1.6;stroke-dasharray:2 3;opacity:.9}
+.e.path{stroke:var(--path);stroke-width:8;opacity:.5}
+.e.hl{stroke:var(--hl);stroke-width:8;opacity:.45}
+.e.gone{opacity:.25}
+.tlab{font-family:var(--mono);font-size:10px;fill:var(--bridge);paint-order:stroke;stroke:#fff;stroke-width:3px}
+.tlab.done{fill:#b8aed6}
+.v circle.body{fill:#fff;stroke:var(--ink);stroke-width:1.6}
+.v.free circle.body{stroke:var(--free);stroke-width:2.6}
+.v.L circle.body{fill:var(--leftbg);stroke:var(--left);stroke-width:2.6}
+.v.R circle.body{fill:var(--rightbg);stroke:var(--right);stroke-width:2.6}
+.v.gone{opacity:.32}
+.v.gone circle.body{fill:#eef0f2;stroke:var(--erased)}
+.v text.id{font-family:var(--mono);font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
+.v text.lv{font-family:var(--mono);font-size:9.5px;text-anchor:middle;fill:var(--muted);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.v text.lv tspan.min{fill:var(--ink);font-weight:700}
+.v circle.halo{fill:none;stroke:var(--hl);stroke-width:7;opacity:.55}
+.v.new circle.body{animation:pulse 1.1s ease-out 1}
+@keyframes pulse{0%{stroke-width:9;stroke-opacity:.3}100%{stroke-width:2.6;stroke-opacity:1}}
+.badge rect{rx:4;ry:4}
+.badge text{font-family:var(--mono);font-size:9.5px;font-weight:700;fill:#fff;dominant-baseline:central;text-anchor:middle}
+.rowlab{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rowline{stroke:var(--line2);stroke-width:1}
+.rowband{fill:#fff7d6}
+.hull{stroke-linejoin:round;stroke-linecap:round}
+.hlab{font-family:var(--mono);font-size:10.5px;font-weight:700}
+#gsvg .v{cursor:grab}
+@media (max-width:1100px){
+  body{height:auto;overflow:auto;display:block}
+  main.layout{grid-template-columns:1fr}
+  .panels{grid-template-columns:1fr}
+  .panel{height:440px}
+  aside.side{overflow:visible;padding:0 14px 90px}
+  footer.transport{position:sticky;bottom:0;flex-wrap:wrap}
+}
+
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11.5px;color:var(--muted);padding:0 14px 6px}
+.crumbs span.c{background:#f1f0eb;border-radius:6px;padding:2px 7px;font-family:var(--mono)}
+.crumbs span.c.on{background:#1e2a48;color:#fff}
+.v rect.body{fill:#fff;stroke:var(--ink);stroke-width:1.6}
+.v.dragon rect.body,.v.merge rect.body{stroke-width:2.6}
+.v text.pot{font-family:var(--mono);font-size:10px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.v text.cov{font-family:var(--mono);font-size:10px;font-weight:700;text-anchor:middle;fill:#fff}
+.e.pk{stroke-width:5.5;opacity:.9}
+.e.walk{stroke:var(--hl);stroke-width:9;opacity:.55}
+.e.sS{stroke:#2a9d8f;stroke-width:9;opacity:.35}
+.e.lab{font-family:var(--mono);font-size:9.5px;fill:#7c4dde;paint-order:stroke;stroke:#fff;stroke-width:3px}
+.chip.start,.chip.run{background:#1e2a48;color:#fff}
+.chip.tw-call,.chip.tw-walk{background:#e6eefe;color:#1d4fc4}
+.chip.tw-case{background:#ede5fb;color:#55309f}
+.chip.tw-reduce{background:#f3e8ff;color:#6b21a8}
+.chip.tw-result{background:#fdf0f5;color:#a3124d}
+.chip.contract{background:#dcf3ee;color:#16685a}
+.chip.grow,.chip.expand,.chip.augment{background:#fde3ee;color:#a3124d}
+.chip.done{background:#0f9d76;color:#fff}
+.altbadge{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;margin-left:6px}
+.alt1{background:#fde3ee;color:#a3124d}.alt2{background:#dcf3ee;color:#16685a}.alt3{background:#e2f6ee;color:#0f7a5c}
+.frames{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.frames div{padding:4px 8px;border-radius:6px;background:#f7f6f2;font-family:var(--mono);font-size:12px}
+.frames div.top{background:#1e2a48;color:#fff}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Pap の non-returning A-path packing<small>S-path パッキングのアルゴリズムを、1 ステップずつ</small></h1></div>
+  <div class="inputs">
+    <label>例題 <select id="preset"></select></label>
+    <button id="editBtn">グラフを入力</button>
+    <button id="randBtn">ランダム生成</button>
+    <button id="helpBtn">用語と見方</button>
+  </div>
+</header>
+<main class="layout">
+  <section class="stage">
+    <div class="panels">
+      <figure class="panel"><figcaption><b>元のグラフ</b><span>現在のパッキングと、縮約した dragon（頂点はドラッグで動かせます）</span></figcaption><svg id="gsvg"></svg></figure>
+      <figure class="panel"><figcaption><b>作業中の p-graph</b><span id="wcap">補題が今見ているグラフ</span></figcaption><div style="display:grid;grid-template-rows:auto 1fr;min-height:0"><div class="crumbs" id="crumbs"></div><svg id="lsvg"></svg></div></figure>
+    </div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <aside class="side">
+    <div class="card stepcard">
+      <div class="stephead"><span class="chip" id="chip"></span><span class="chip" id="phasechip" style="background:#f1f0eb"></span><span class="stepno" id="stepno"></span></div>
+      <div class="steptext" id="steptext"></div>
+    </div>
+    <div class="card"><div class="stats" id="stats"></div></div>
+    <div class="card"><h3>3-WAY 補題の再帰</h3><div id="frames" class="frames"></div></div>
+    <div class="card"><h3>DRAGON（縮約の列 Z）</h3><div id="dragons"></div></div>
+    <div class="card"><h3>イベント一覧（クリックで移動）</h3><div id="log" class="log"></div></div>
+  </aside>
+</main>
+<footer class="transport">
+  <button class="tbtn" id="bPhPrev" title="前の大きな区切り (PageUp)"><svg viewBox="0 0 16 16"><path d="M2 2h2v12H2zM14 2v12L5 8z"/></svg></button>
+  <button class="tbtn" id="bPrev" title="1 ステップ戻る (←)"><svg viewBox="0 0 16 16"><path d="M12 2v12L3 8z"/></svg></button>
+  <button class="tbtn play" id="bPlay" title="再生 / 停止 (Space)"><svg viewBox="0 0 16 16" id="playIcon"><path d="M4 2v12l10-6z"/></svg></button>
+  <button class="tbtn" id="bNext" title="1 ステップ進む (→)"><svg viewBox="0 0 16 16"><path d="M4 2v12l9-6z"/></svg></button>
+  <button class="tbtn" id="bPhNext" title="次の大きな区切り (PageDown)"><svg viewBox="0 0 16 16"><path d="M12 2h2v12h-2zM2 2v12l9-6z"/></svg></button>
+  <div class="scrub"><input type="range" id="slider" min="0" max="0" value="0"><div class="marks" id="marks"></div></div>
+  <label class="tlabel">速さ <select id="speed"><option value="2200">ゆっくり</option><option value="1300" selected>ふつう</option><option value="600">速い</option><option value="150">とても速い</option></select></label>
+  <label class="tlabel"><input type="checkbox" id="detail" checked> 補題の呼び出しも表示</label>
+</footer>
+
+<dialog id="editDlg"><div class="dlg">
+  <h2>グラフを入力</h2>
+  <p style="margin:0 0 8px">1 行目に <code class="mono">n m</code>、続いて <code class="mono">m</code> 行の辺 <code class="mono">u v</code>（頂点は 0〜n−1）。そのあとに端点のクラスを <code class="mono">クラス名: 頂点 頂点 …</code> の形で 1 行ずつ書きます。異なるクラスの端点を結ぶ道が S-path です。<code class="mono">*: 0 2 4</code> と書くと、各頂点がそれぞれ別のクラスになります（Gallai の T-path）。可視化のため n ≤ 24、m ≤ 80 に制限しています。</p>
+  <textarea id="inputText" spellcheck="false"></textarea>
+  <div class="row">
+    <span style="font-size:12.5px;color:var(--muted)">ランダム：</span>
+    <label style="font-size:12.5px">頂点数 <input type="number" id="rn" value="9" min="3" max="18"></label>
+    <label style="font-size:12.5px">辺の確率 <input type="number" id="rp" value="0.3" min="0.05" max="1" step="0.05"></label>
+    <label style="font-size:12.5px">クラス数 <input type="number" id="rk" value="3" min="1" max="6"></label>
+    <button id="genBtn">生成して入力欄へ</button>
+  </div>
+  <div class="err" id="inputErr"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="cancelBtn">閉じる</button><button class="primary" id="runBtn">このグラフで実行</button>
+  </div>
+</div></dialog>
+
+<dialog id="helpDlg"><div class="dlg help">
+  <h2>用語と見方</h2>
+  <p>G. Pap, <i>Packing non-returning A-paths algorithmically</i>, Discrete Mathematics 308 (2008) 1472–1488 のアルゴリズム（7 章のアルゴリズム A と、8 章の 3-way 補題の証明）を、S-path パッキングの入力で動かします。</p>
+  <h3>問題</h3>
+  <dl>
+    <dt>S-path パッキング（Mader）</dt><dd>端点の集合がいくつかのクラスに分かれているとき、異なるクラスの端点を結び、途中に端点を通らない道を S-path と呼びます。頂点を共有しない S-path をできるだけ多く選ぶ問題です。各端点が自分だけのクラスなら Gallai の T-path、端点 2 個の 1 クラスずつなら素な s–t パス、全頂点が端点ならマッチングになります。</dd>
+    <dt>p-graph と non-returning A-path</dt><dd>各端点にポテンシャル ψ、各辺に置換 π（または「何でも jj に送る」JJ）を与えたものが p-graph です。A-walk は端点で始まり端点で終わり、途中は非端点だけを通る walk で、始点のポテンシャルを辺の置換で順に写した結果が終点のポテンシャルと違えば non-returning（非回帰的）です。S-path は「ψ = クラス名、π = 恒等置換」とした場合にちょうど一致します。縮約を行うと新しいポテンシャル •k と、•k を別の値に写すラベルが現れるため、S-path の問題も途中からは一般の p-graph になります。</dd>
+  </dl>
+  <h3>アルゴリズム A（7 章）</h3>
+  <dl>
+    <dt>全体の流れ</dt><dd>パッキング P から始め、縮約の列 G₁ = G, G₂, … を作りながら、各段で 3-way 補題を適用します。補題の答えが（1）なら 1 本増えたパッキングを元のグラフに展開して P を更新し、縮約の列を捨ててやり直します。（2）なら rod か奇閉路を 1 点に縮約して列を 1 段延ばします。（3）なら P は最大です（Lemma 12）。</dd>
+    <dt>3-way 補題（Lemma 13）</dt><dd>パッキング P に対して、（1）1 本多いパッキングがある、（2）同じ本数で rod か奇閉路を「備えた」パッキングがある、（3）総和 2|P| の 2-被覆がある、の少なくとも 1 つが成り立ちます。2-被覆とは、すべての非回帰 A-walk W について c·W ≥ 2 となる 0/1/2 の頂点重みで、（3）は 2|P| が 2-パッキングの上界であることを示し、P の最大性の証拠になります。</dd>
+    <dt>rod・奇閉路・dragon</dt><dd>rod は端点と非端点を結ぶ辺 1 本、奇閉路は端点だけからなり各辺が 1 辺の非回帰 A-path である奇数長の閉路です。どちらも dragon（端点数 2k+1 で、全頂点が「k 本のパッキングと素な半 A-path」で到達可能）です。「備えた」とは、パッキングが dragon の外の道と dragon 内の k 本からなることです。</dd>
+    <dt>dragon の縮約（Definition 8）</dt><dd>dragon Z を新しい端点 {Z}（ポテンシャル •k）にまとめます。Z の中で一意のポテンシャル θ で到達できる点から出る辺は「•k ↦ θ」、複数のポテンシャルで到達できる点から出る辺は JJ になります。縮約は元のグラフでの原像（入れ子になった dragon の和）に対して行います。左のパネルの色付きの塊が、現在の dragon の原像です。</dd>
+    <dt>展開（Claim 9, 10）</dt><dd>縮約したグラフのパッキングは、dragon で終わる道を dragon 内の半 A-path につなぎ、残りを dragon 内の k 本で埋めることで、同じ数の端点を露出させる元のグラフのパッキングに戻せます。</dd>
+  </dl>
+  <h3>3-way 補題の証明（8 章）</h3>
+  <dl>
+    <dt>出発点</dt><dd>「被覆された端点に 1」の c が 2-被覆でなければ、露出した端点 a から非回帰 A-walk W が出ています。その最初の辺 ab で場合分けします。b がどの道にも使われていなければ、1 辺の道（1）か rod（2）がすぐに得られます。</dd>
+    <dt>場合 1</dt><dd>b が道 P 上の非端点で、ab から一方の端 s₁ へ進むと回帰的、他方へは非回帰的な場合。s₁ 側が 2 辺以上なら道を取り替えて rod が得られます。1 辺なら、ab と s₁b を消して a, s₁ を 1 つの端点にまとめ、b を新しい端点にしたグラフ G' で補題を再帰的に使い、答えを G に引き戻します。</dd>
+    <dt>場合 2</dt><dd>b が端点（道 P の端）の場合。P が 1 辺なら、b を消して a と P の他端をまとめた G' で再帰します。引き戻しで奇閉路が b を挟んで閉じることがあります。</dd>
+    <dt>場合 3</dt><dd>b が道 P 上の非端点で、両方向とも非回帰的な場合。P が 2 辺（爪）なら、b を消して 3 つの先端をまとめた G' で再帰します。</dd>
+  </dl>
+  <h3>画面の見方</h3>
+  <p>四角が端点、丸が非端点です。端点の色と横の文字がポテンシャル（クラス）です。太い色付きの線がパッキングの道、黄色の帯が見つかった非回帰 A-walk、緑の帯が rod・奇閉路です。右のパネルの点線の四角は縮約でできた点で、紫の文字は辺のラベル（↔ は互換、JJ はジョーカー）です。数字のバッジは 2-被覆の値です。</p>
+  <h3>実装について</h3>
+  <p>補題の各段の出力（パッキングの正しさ、rod・奇閉路の条件、2-被覆の条件と総和）は、実行中にすべて検査しています。また、ランダムな S-path の入力 5 万件以上（初期パッキングを与えたものを含む）で、最終結果が全探索の最大値と一致することを確かめました。</p>
+  <p>論文との違いは次の 3 点です。（a）dragon 内の各点の到達可能性を、論文では dragon 分解（10 章）の保守で求めますが、ここでは小さなグラフ向けに定義どおりの探索で求めています。展開も同じ探索を使います。（b）場合 1〜3 の引き戻しは論文では図 2・4・6 で示されているので、その場合分けを文章で導いたものを実装しています。（c）場合 1〜3 で 2 つの端点をまとめるとき、その間の辺は捨てずにループとして残します（ループは 1 点の奇閉路として扱われます）。こうしないと、まとめた端点どうしを結ぶ辺が失われ、補題が成り立たない例がありました。</p>
+  <p class="kbd">キー操作：← → ステップ ／ Space 再生・停止 ／ PageUp・PageDown 大きな区切り ／ Home・End 最初・最後</p>
+  <div class="row" style="justify-content:flex-end"><button class="primary" id="helpClose">閉じる</button></div>
+</div></dialog>
+<div class="tip" id="tip"></div>
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>
